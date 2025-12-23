@@ -1,0 +1,181 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Noto'g'ri Fellar Mashqi - Telegram Bot</title>
+    <!-- Telegram Web App Script -->
+    <script src="https://telegram.org/js/telegram-web-app.js"></script>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap');
+        body { 
+            font-family: 'Inter', sans-serif; 
+            background-color: var(--tg-theme-bg-color, #f1f5f9);
+            color: var(--tg-theme-text-color, #1e293b);
+        }
+        .tg-card {
+            background-color: var(--tg-theme-secondary-bg-color, #ffffff);
+        }
+        .tg-button {
+            background-color: var(--tg-theme-button-color, #4f46e5);
+            color: var(--tg-theme-button-text-color, #ffffff);
+        }
+        .fade-in { animation: fadeIn 0.3s ease-in-out; }
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+        html, body { height: 100%; overflow: hidden; }
+    </style>
+</head>
+<body class="min-h-[100dvh] flex flex-col items-center p-4">
+
+    <div class="max-w-md w-full tg-card rounded-2xl shadow-lg overflow-hidden fade-in flex flex-col max-h-[95vh] border border-gray-200">
+        <!-- Header -->
+        <div class="bg-indigo-600 p-4 text-center text-white shrink-0">
+            <h1 class="text-lg font-bold">Irregular Verbs Quiz</h1>
+            <div class="flex justify-around mt-2 text-[10px] font-semibold bg-black/20 rounded-lg p-1.5">
+                <div class="text-green-300">To'g'ri: <span id="score-correct">0</span></div>
+                <div class="text-red-300">Xato: <span id="score-wrong">0</span></div>
+            </div>
+        </div>
+
+        <!-- Game Area -->
+        <div class="p-5 overflow-y-auto flex-grow flex flex-col">
+            <div class="mb-4 text-center">
+                <span id="question-label" class="text-[10px] font-bold text-gray-400 uppercase tracking-wider mb-1 block">SAVOL</span>
+                <div id="given-word" class="text-2xl font-bold py-2 border-b-2 border-indigo-100">
+                    <!-- Word -->
+                </div>
+            </div>
+
+            <div id="inputs-container" class="space-y-3 shrink-0">
+                <!-- Inputs -->
+            </div>
+
+            <div id="feedback" class="hidden mt-4 p-3 rounded-lg text-sm border"></div>
+
+            <div class="flex-grow"></div>
+
+            <div class="mt-6 shrink-0 pb-2">
+                <button id="check-btn" onclick="checkAnswer()" class="w-full tg-button font-bold py-3.5 px-4 rounded-xl shadow-md text-lg active:scale-95 transition-transform touch-manipulation">
+                    Tekshirish
+                </button>
+                <button id="next-btn" onclick="nextQuestion()" class="hidden w-full bg-gray-800 text-white font-bold py-3.5 px-4 rounded-xl shadow-md text-lg active:scale-95 transition-transform touch-manipulation">
+                    Keyingisi <i class="fas fa-arrow-right ml-2"></i>
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const tg = window.Telegram.WebApp;
+        tg.expand(); // Telegramda to'liq ekranda ochish
+
+        const verbs = [
+            { v1: "be", v2: "was / were", v3: "been", tr: "bo'lmoq" },
+            { v1: "become", v2: "became", v3: "become", tr: "bo'lmoq (aylanmoq)" },
+            { v1: "begin", v2: "began", v3: "begun", tr: "boshlamoq" },
+            { v1: "break", v2: "broke", v3: "broken", tr: "sindirmoq" },
+            { v1: "bring", v2: "brought", v3: "brought", tr: "olib kelmoq" },
+            { v1: "build", v2: "built", v3: "built", tr: "qurmoq" },
+            { v1: "buy", v2: "bought", v3: "bought", tr: "sotib olmoq" },
+            { v1: "come", v2: "came", v3: "come", tr: "kelmoq" },
+            { v1: "do", v2: "did", v3: "done", tr: "bajarmoq" },
+            { v1: "drink", v2: "drank", v3: "drunk", tr: "ichmoq" },
+            { v1: "eat", v2: "ate", v3: "eaten", tr: "yemoq" },
+            { v1: "find", v2: "found", v3: "found", tr: "topmoq" },
+            { v1: "go", v2: "went", v3: "gone", tr: "bormoq" },
+            { v1: "have", v2: "had", v3: "had", tr: "ega bo'lmoq" },
+            { v1: "know", v2: "knew", v3: "known", tr: "bilmoq" },
+            { v1: "make", v2: "made", v3: "made", tr: "yasamoq" },
+            { v1: "read", v2: "read", v3: "read", tr: "o'qimoq" },
+            { v1: "say", v2: "said", v3: "said", tr: "aytmoq" },
+            { v1: "see", v2: "saw", v3: "seen", tr: "ko'rmoq" },
+            { v1: "speak", v2: "spoke", v3: "spoken", tr: "gapirmoq" },
+            { v1: "take", v2: "took", v3: "taken", tr: "olmoq" },
+            { v1: "think", v2: "thought", v3: "thought", tr: "o'ylamoq" },
+            { v1: "write", v2: "wrote", v3: "written", tr: "yozmoq" }
+        ];
+
+        let currentVerb = {};
+        let missingKeys = [];
+        let score = { correct: 0, wrong: 0 };
+
+        const labels = { v1: "V1", v2: "V2", v3: "V3", tr: "Tarjimasi" };
+
+        function initGame() {
+            nextQuestion();
+        }
+
+        function nextQuestion() {
+            document.getElementById('feedback').classList.add('hidden');
+            document.getElementById('check-btn').classList.remove('hidden');
+            document.getElementById('next-btn').classList.add('hidden');
+            
+            currentVerb = verbs[Math.floor(Math.random() * verbs.length)];
+            const keys = ['v1', 'v2', 'v3', 'tr'];
+            const showKey = keys[Math.floor(Math.random() * 4)];
+            missingKeys = keys.filter(k => k !== showKey);
+
+            document.getElementById('question-label').textContent = `Berilgan: ${labels[showKey]}`;
+            document.getElementById('given-word').textContent = currentVerb[showKey];
+
+            const container = document.getElementById('inputs-container');
+            container.innerHTML = '';
+
+            missingKeys.forEach(key => {
+                const div = document.createElement('div');
+                div.innerHTML = `
+                    <label class="block text-[10px] font-bold text-gray-400 uppercase mb-1 ml-1">${labels[key]}</label>
+                    <input type="text" id="input-${key}" 
+                        class="w-full bg-white text-gray-800 border border-gray-300 rounded-lg py-3 px-4 focus:outline-none focus:ring-2 focus:ring-indigo-500 transition text-base"
+                        autocomplete="off" autocapitalize="none" spellcheck="false">
+                `;
+                container.appendChild(div);
+            });
+        }
+
+        function checkAnswer() {
+            let allCorrect = true;
+            let feedbackHTML = '';
+
+            missingKeys.forEach(key => {
+                const inputEl = document.getElementById(`input-${key}`);
+                const userVal = inputEl.value.trim().toLowerCase();
+                const correctOpts = currentVerb[key].toLowerCase().split(/[\/,]+/).map(s => s.trim());
+                
+                let isCorrect = correctOpts.some(opt => opt === userVal || currentVerb[key].toLowerCase().includes(userVal) && userVal.length > 2);
+
+                if (isCorrect) {
+                    inputEl.classList.add('border-green-500', 'bg-green-50');
+                } else {
+                    allCorrect = false;
+                    inputEl.classList.add('border-red-500', 'bg-red-50');
+                    feedbackHTML += `<div><b class="uppercase text-[10px]">${labels[key]}:</b> ${currentVerb[key]}</div>`;
+                }
+            });
+
+            const fb = document.getElementById('feedback');
+            fb.classList.remove('hidden');
+            if (allCorrect) {
+                score.correct++;
+                fb.innerHTML = "✅ Barakalla!";
+                fb.className = "mt-4 p-3 rounded-lg text-sm border bg-green-100 border-green-200 text-green-800 font-bold";
+                tg.HapticFeedback.notificationOccurred('success');
+            } else {
+                score.wrong++;
+                fb.innerHTML = `<div class="text-red-800 font-bold mb-1">❌ Xato! To'g'ri variant:</div>` + feedbackHTML;
+                fb.className = "mt-4 p-3 rounded-lg text-sm border bg-red-50 border-red-200";
+                tg.HapticFeedback.notificationOccurred('error');
+            }
+
+            document.getElementById('score-correct').innerText = score.correct;
+            document.getElementById('score-wrong').innerText = score.wrong;
+            document.getElementById('check-btn').classList.add('hidden');
+            document.getElementById('next-btn').classList.remove('hidden');
+        }
+
+        initGame();
+    </script>
+</body>
+</html>
